@@ -146,6 +146,58 @@ def is_filesystem_writable():
 
 IS_SERVERLESS = bool(os.environ.get("VERCEL")) or not is_filesystem_writable()
 
+def _github_headers():
+    return {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "DineshK-Portfolio-Bot",
+        "Cache-Control": "no-cache"
+    }
+
+def _github_get_file(repo_path):
+    """Returns (decoded_text, sha) for a file in GITHUB_REPO, or (None, None)."""
+    if not GITHUB_TOKEN:
+        return None, None
+    try:
+        url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{repo_path}"
+        r = requests.get(url, headers=_github_headers(), timeout=10)
+        if r.status_code == 200:
+            payload = r.json()
+            content = base64.b64decode(payload["content"]).decode("utf-8")
+            return content, payload.get("sha")
+    except Exception as e:
+        print(f"[BOT] GitHub GET {repo_path} note: {e}")
+    return None, None
+
+def _github_put_file(repo_path, content_bytes, message, sha=None):
+    """Creates or updates a file in GITHUB_REPO, retrying once on 409 SHA conflict."""
+    if not GITHUB_TOKEN:
+        return False
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{repo_path}"
+    headers = _github_headers()
+    for attempt in range(2):
+        try:
+            if sha is None:
+                _, sha = _github_get_file(repo_path)
+            payload = {
+                "message": message,
+                "content": base64.b64encode(content_bytes).decode("utf-8")
+            }
+            if sha:
+                payload["sha"] = sha
+            res = requests.put(url, headers=headers, json=payload, timeout=15)
+            if res.status_code in [200, 201]:
+                return True
+            if res.status_code == 409 and attempt == 0:
+                sha = None
+                continue
+            print(f"[BOT] GitHub PUT {repo_path} note: {res.status_code} {res.text}")
+            return False
+        except Exception as e:
+            print(f"[BOT] GitHub PUT {repo_path} exception: {e}")
+            return False
+    return False
+
 GIT_CANDIDATES = [
     r"C:\Users\MSI\AppData\Local\GitHubDesktop\app-3.6.5\resources\app\git\cmd\git.exe",
     r"C:\Program Files\Git\cmd\git.exe",
@@ -158,7 +210,52 @@ def get_git_executable():
             return g
     return "git"
 
-user_states = {}
+class _PersistentUserStates:
+    """In-memory dict locally; GitHub-backed bot_state.json in serverless mode."""
+    def __init__(self):
+        self._mem = {}
+
+    def _load_all(self):
+        if not IS_SERVERLESS:
+            return self._mem
+        raw, _ = _github_get_file("bot_state.json")
+        if raw:
+            try:
+                return json.loads(raw)
+            except Exception:
+                pass
+        return {}
+
+    def _save_all(self, states, msg="Update bot state [skip ci]"):
+        if not IS_SERVERLESS:
+            self._mem = states
+            return
+        _github_put_file(
+            "bot_state.json",
+            json.dumps(states, indent=2).encode("utf-8"),
+            msg
+        )
+
+    def __setitem__(self, chat_id, value):
+        if not IS_SERVERLESS:
+            self._mem[chat_id] = value
+            return
+        states = self._load_all()
+        states[str(chat_id)] = value
+        self._save_all(states, f"Set state {value.get('action', '')} [skip ci]")
+
+    def pop(self, chat_id, default=None):
+        if not IS_SERVERLESS:
+            return self._mem.pop(chat_id, default)
+        states = self._load_all()
+        key = str(chat_id)
+        if key not in states:
+            return default
+        val = states.pop(key)
+        self._save_all(states, "Clear bot state [skip ci]")
+        return val
+
+user_states = _PersistentUserStates()
 
 DASHBOARD_REPLY_KEYBOARD = {
     "keyboard": [
@@ -178,15 +275,12 @@ DASHBOARD_REPLY_KEYBOARD = {
 def get_pending_changes():
     # In serverless cloud (Vercel), read directly from GitHub API
     if IS_SERVERLESS and GITHUB_TOKEN:
-        try:
-            url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/pending_changes.json"
-            headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
-            r = requests.get(url, headers=headers, timeout=10)
-            if r.status_code == 200:
-                content = base64.b64decode(r.json()["content"]).decode("utf-8")
-                return json.loads(content)
-        except Exception as e:
-            print(f"[BOT] GitHub API get_pending_changes note: {e}")
+        raw, _ = _github_get_file("pending_changes.json")
+        if raw:
+            try:
+                return json.loads(raw)
+            except Exception:
+                pass
 
     # Local mode fallback
     if PENDING_CHANGES_FILE.exists():
@@ -209,21 +303,11 @@ def add_pending_change(desc):
             pass
 
     if IS_SERVERLESS and GITHUB_TOKEN:
-        try:
-            url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/pending_changes.json"
-            headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
-            r = requests.get(url, headers=headers, timeout=10)
-            sha = r.json().get("sha") if r.status_code == 200 else None
-            content_bytes = json.dumps(changes, indent=2).encode("utf-8")
-            payload = {
-                "message": f"Log pending change: {desc} [skip ci]",
-                "content": base64.b64encode(content_bytes).decode("utf-8")
-            }
-            if sha:
-                payload["sha"] = sha
-            requests.put(url, headers=headers, json=payload, timeout=10)
-        except Exception as e:
-            print(f"[BOT] GitHub API add_pending_change note: {e}")
+        _github_put_file(
+            "pending_changes.json",
+            json.dumps(changes, indent=2).encode("utf-8"),
+            f"Log pending change: {desc} [skip ci]"
+        )
 
 def clear_pending_changes():
     if not IS_SERVERLESS and PENDING_CHANGES_FILE.exists():
@@ -232,20 +316,7 @@ def clear_pending_changes():
         except Exception:
             pass
     if GITHUB_TOKEN:
-        try:
-            url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/pending_changes.json"
-            headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
-            r = requests.get(url, headers=headers, timeout=10)
-            if r.status_code == 200:
-                sha = r.json().get("sha")
-                payload = {
-                    "message": "Clear pending changes [skip ci]",
-                    "content": base64.b64encode(b"[]").decode("utf-8"),
-                    "sha": sha
-                }
-                requests.put(url, headers=headers, json=payload, timeout=10)
-        except Exception as e:
-            print(f"[BOT] GitHub API clear_pending_changes note: {e}")
+        _github_put_file("pending_changes.json", b"[]", "Clear pending changes [skip ci]")
 
 def calculate_experience(start_date_str):
     try:
@@ -264,15 +335,12 @@ def calculate_experience(start_date_str):
 def load_data():
     # In serverless cloud (Vercel), read directly from GitHub API
     if IS_SERVERLESS and GITHUB_TOKEN:
-        try:
-            url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/data.json"
-            headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
-            r = requests.get(url, headers=headers, timeout=10)
-            if r.status_code == 200:
-                content = base64.b64decode(r.json()["content"]).decode("utf-8")
-                return json.loads(content)
-        except Exception as e:
-            print(f"[BOT] GitHub API load_data note: {e}")
+        raw, _ = _github_get_file("data.json")
+        if raw:
+            try:
+                return json.loads(raw)
+            except Exception as e:
+                print(f"[BOT] GitHub API load_data parse note: {e}")
 
     # Local mode fallback
     if DATA_PATH.exists():
@@ -284,39 +352,29 @@ def load_data():
 
     return {}
 
+def save_data_silently(data, description):
+    """Saves data.json locally or to GitHub [skip ci] without adding a pending change."""
+    if not IS_SERVERLESS:
+        with open(DATA_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        return
+    if GITHUB_TOKEN:
+        content_bytes = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+        _github_put_file("data.json", content_bytes, f"Update data.json: {description} [skip ci]")
+
 def save_data_locally(data, description):
     """Saves data.json, recompiles HTML locally if on PC, or syncs to GitHub if in serverless cloud."""
-    # 1. Local filesystem save (if writable)
     if not IS_SERVERLESS:
         try:
-            with open(DATA_PATH, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
+            save_data_silently(data, description)
             import sync
             sync.sync()
         except Exception as e:
             print(f"[BOT] Local compile note: {e}")
+    else:
+        save_data_silently(data, description)
 
-    # 2. Serverless Cloud: save directly to GitHub data.json with [skip ci]
-    if IS_SERVERLESS and GITHUB_TOKEN:
-        try:
-            url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/data.json"
-            headers = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
-            r = requests.get(url, headers=headers, timeout=10)
-            sha = r.json().get("sha") if r.status_code == 200 else None
-            content_bytes = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
-            payload = {
-                "message": f"Update data.json: {description} [skip ci]",
-                "content": base64.b64encode(content_bytes).decode("utf-8")
-            }
-            if sha:
-                payload["sha"] = sha
-            res = requests.put(url, headers=headers, json=payload, timeout=15)
-            if res.status_code not in [200, 201]:
-                print(f"[BOT] GitHub PUT data.json note: {res.status_code} {res.text}")
-        except Exception as e:
-            print(f"[BOT] GitHub cloud commit note: {e}")
-
-    # 3. Track pending change
+    # Track pending change
     add_pending_change(description)
 
 def push_pending_to_github(commit_msg):
@@ -324,16 +382,12 @@ def push_pending_to_github(commit_msg):
     if IS_SERVERLESS:
         if GITHUB_TOKEN:
             try:
-                # Trigger workflow dispatch so GitHub Actions compiles HTML and deploys live
+                # Clear pending changes BEFORE dispatching workflow so we don't race with sync.yml's git push
+                clear_pending_changes()
                 dispatch_url = f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/sync.yml/dispatches"
-                headers = {
-                    "Authorization": f"Bearer {GITHUB_TOKEN}",
-                    "Accept": "application/vnd.github+json"
-                }
-                r = requests.post(dispatch_url, headers=headers, json={"ref": "main"}, timeout=10)
+                r = requests.post(dispatch_url, headers=_github_headers(), json={"ref": "main"}, timeout=10)
                 if r.status_code in [200, 204]:
                     print("[BOT] Successfully dispatched sync.yml workflow")
-                    clear_pending_changes()
                     return True
                 else:
                     print(f"[BOT] Workflow dispatch note: {r.status_code} {r.text}")
@@ -465,8 +519,12 @@ class TelegramBot:
         commit_msg = f"Deploy {len(pending)} updates via Telegram Bot" if pending else "Manual sync via Telegram Bot"
 
         # Push to GitHub
-        push_pending_to_github(commit_msg)
-        clear_pending_changes()
+        if not push_pending_to_github(commit_msg):
+            self.send_message(
+                chat_id,
+                "❌ *Deployment trigger failed!*\n\nCould not trigger GitHub Actions. Please verify `GITHUB_TOKEN` permissions on Vercel."
+            )
+            return
 
         # Immediate feedback
         self.send_message(
@@ -480,6 +538,22 @@ class TelegramBot:
         # Watcher (local mode only; in serverless, GitHub Actions triggers the webhook callback directly)
         if not IS_SERVERLESS:
             threading.Thread(target=monitor_github_deployment, args=(self, chat_id, change_list_str), daemon=True).start()
+
+    def send_current_data_json(self, chat_id):
+        d = load_data()
+        temp_file = Path("/tmp/data.json") if IS_SERVERLESS else DATA_PATH
+        if IS_SERVERLESS:
+            try:
+                with open(temp_file, "w", encoding="utf-8") as f:
+                    json.dump(d, f, indent=2, ensure_ascii=False)
+            except Exception:
+                pass
+        if temp_file.exists():
+            self.send_document(chat_id, temp_file, caption="📄 Current data.json configuration")
+        elif DATA_PATH.exists():
+            self.send_document(chat_id, DATA_PATH, caption="📄 Current data.json configuration")
+        else:
+            self.send_message(chat_id, "❌ data.json not found.")
 
     def send_message(self, chat_id, text, reply_markup=None):
         markup = reply_markup if reply_markup else DASHBOARD_REPLY_KEYBOARD
@@ -495,6 +569,10 @@ class TelegramBot:
             res = r.json()
             if not res.get("ok"):
                 print(f"[BOT] Telegram API rejected sendMessage: {res}")
+                if "parse entities" in res.get("description", "").lower():
+                    payload.pop("parse_mode", None)
+                    r = requests.post(f"{self.api_url}/sendMessage", json=payload, timeout=10)
+                    res = r.json()
             return res
         except Exception as e:
             print(f"[BOT] Send error: {e}")
@@ -515,6 +593,9 @@ class TelegramBot:
             res = r.json()
             if not res.get("ok"):
                 print(f"[BOT] Telegram API rejected editMessageText: {res}")
+                if "parse entities" in res.get("description", "").lower():
+                    payload.pop("parse_mode", None)
+                    requests.post(f"{self.api_url}/editMessageText", json=payload, timeout=10)
         except Exception as e:
             print(f"[BOT] Edit error: {e}")
 
@@ -979,10 +1060,7 @@ class TelegramBot:
 
         # Quick Actions
         elif data_str == "action_get_data":
-            if DATA_PATH.exists():
-                self.send_document(chat_id, DATA_PATH, caption="📄 Current data.json configuration")
-            else:
-                self.send_message(chat_id, "❌ data.json not found.")
+            self.send_current_data_json(chat_id)
         elif data_str == "action_deploy_now":
             self.deploy_pending_changes(chat_id)
         elif data_str == "action_force_deploy":
@@ -1059,8 +1137,7 @@ class TelegramBot:
                     toast_text = "Already in position"
 
                 # Save silently to data.json without flooding the chat
-                with open(DATA_PATH, "w", encoding="utf-8") as f:
-                    json.dump(d, f, indent=2, ensure_ascii=False)
+                save_data_silently(d, f"Rearranged skill '{skill_name}' in {cat_key}")
 
                 self.answer_callback(cb_id, text=toast_text)
                 self.show_skills_category(chat_id, cat_key, message_id)
@@ -1074,9 +1151,9 @@ class TelegramBot:
                 "documentation": "Documentation & Guides"
             }
             title = cat_titles.get(cat_key, cat_key)
-            d = load_data()
-            import sync
-            sync.sync()
+            if not IS_SERVERLESS:
+                import sync
+                sync.sync()
             add_pending_change(f"Rearranged skills order in {title}")
 
             pending = get_pending_changes()
@@ -1474,8 +1551,20 @@ class TelegramBot:
         if not text:
             return
 
-        # Check conversation state
-        if self.handle_user_state(chat_id, text):
+        # If user tapped a persistent menu button or command, clear any pending input state first
+        menu_commands = {
+            "👤 Profile & Bio", "/profile",
+            "🛠️ Skills Manager", "/skills",
+            "💼 Experience Projects", "/projects",
+            "🚀 Personal Projects", "/personal",
+            "🚀 Deploy All Changes", "/deploy",
+            "📄 Download data.json", "/get_data",
+            "📊 Live Status", "/status",
+            "📋 Main Dashboard", "/start", "/menu", "/help", "/cancel"
+        }
+        if text in menu_commands or text.startswith("/set_webhook") or text == "/delete_webhook":
+            user_states.pop(chat_id, None)
+        elif self.handle_user_state(chat_id, text):
             return
 
         # Handle Bottom Persistent Buttons
@@ -1490,18 +1579,7 @@ class TelegramBot:
         elif text == "🚀 Deploy All Changes" or text == "/deploy":
             self.deploy_pending_changes(chat_id)
         elif text == "📄 Download data.json" or text == "/get_data":
-            d = load_data()
-            temp_file = Path("/tmp/data.json") if IS_SERVERLESS else DATA_PATH
-            if IS_SERVERLESS:
-                try:
-                    with open(temp_file, "w", encoding="utf-8") as f:
-                        json.dump(d, f, indent=2, ensure_ascii=False)
-                except Exception:
-                    pass
-            if temp_file.exists():
-                self.send_document(chat_id, temp_file, caption="📄 Current data.json configuration")
-            elif DATA_PATH.exists():
-                self.send_document(chat_id, DATA_PATH, caption="📄 Current data.json configuration")
+            self.send_current_data_json(chat_id)
         elif text == "📊 Live Status" or text == "/status":
             d = load_data()
             p = d.get("personal", {})
