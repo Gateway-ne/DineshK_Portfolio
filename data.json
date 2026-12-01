@@ -129,6 +129,10 @@
       {
         "name": "AI - TC",
         "icon": "AI "
+      },
+      {
+        "name": "Test",
+        "icon": "TES"
       }
     ],
     "programming": [
