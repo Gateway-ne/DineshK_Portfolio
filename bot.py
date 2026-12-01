@@ -258,14 +258,7 @@ class _PersistentUserStates:
 user_states = _PersistentUserStates()
 
 DASHBOARD_REPLY_KEYBOARD = {
-    "keyboard": [
-        [{"text": "👤 Profile & Bio"}, {"text": "🛠️ Skills Manager"}],
-        [{"text": "💼 Experience Projects"}, {"text": "🚀 Personal Projects"}],
-        [{"text": "🚀 Deploy All Changes"}, {"text": "📄 Download data.json"}],
-        [{"text": "📊 Live Status"}, {"text": "📋 Main Dashboard"}]
-    ],
-    "resize_keyboard": True,
-    "is_persistent": True
+    "remove_keyboard": True
 }
 
 # =============================================================================
@@ -556,14 +549,14 @@ class TelegramBot:
             self.send_message(chat_id, "❌ data.json not found.")
 
     def send_message(self, chat_id, text, reply_markup=None):
-        markup = reply_markup if reply_markup else DASHBOARD_REPLY_KEYBOARD
         payload = {
             "chat_id": chat_id,
             "text": text,
             "parse_mode": "Markdown",
-            "disable_web_page_preview": True,
-            "reply_markup": json.dumps(markup)
+            "disable_web_page_preview": True
         }
+        if reply_markup is not None:
+            payload["reply_markup"] = json.dumps(reply_markup)
         try:
             r = requests.post(f"{self.api_url}/sendMessage", json=payload, timeout=10)
             res = r.json()
@@ -615,8 +608,7 @@ class TelegramBot:
                     f"{self.api_url}/sendDocument",
                     data={
                         "chat_id": chat_id,
-                        "caption": caption,
-                        "reply_markup": json.dumps(DASHBOARD_REPLY_KEYBOARD)
+                        "caption": caption
                     },
                     files={"document": f},
                     timeout=20
@@ -1618,6 +1610,7 @@ class TelegramBot:
             url = wh.get("url") or "None (Polling Mode)"
             self.send_message(chat_id, f"ℹ️ *Webhook Status:*\n\n• *URL:* `{url}`\n• *Pending Updates:* `{wh.get('pending_update_count', 0)}`")
         elif text == "📋 Main Dashboard" or text == "/menu" or text == "/start":
+            self.send_message(chat_id, "⚡ Opening Portfolio Admin Dashboard...", {"remove_keyboard": True})
             self.show_main_menu(chat_id)
         else:
             self.show_main_menu(chat_id)
