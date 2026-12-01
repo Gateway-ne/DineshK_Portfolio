@@ -407,6 +407,23 @@
         <button class="filter-btn" data-filter="lead">Team Lead Roles</button>
       </div>
 
+      <div class="project-tech-toolbar">
+        <div class="project-search-wrap">
+          <svg class="project-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="project-search" class="project-search-input" placeholder="Filter by tech, role, or keyword (e.g. ITK, BMIDE, Sphera)..." aria-label="Filter experience projects">
+          <button type="button" id="project-search-clear" class="project-search-clear" aria-label="Clear filter" style="display:none;">&times;</button>
+        </div>
+        <div class="tech-quick-pills" aria-label="Quick tech filters">
+          <button type="button" class="tech-pill" data-tech="ITK">ITK</button>
+          <button type="button" class="tech-pill" data-tech="SOA">SOA</button>
+          <button type="button" class="tech-pill" data-tech="BMIDE">BMIDE</button>
+          <button type="button" class="tech-pill" data-tech="RAC">RAC</button>
+          <button type="button" class="tech-pill" data-tech="Sphera">Sphera</button>
+          <button type="button" class="tech-pill" data-tech="SQL">SQL</button>
+        </div>
+      </div>
+      <p id="project-filter-status" class="project-filter-status" style="display:none;"></p>
+
       <div class="timeline" id="experience-timeline">
         <!-- SYNC:PORTFOLIO_TIMELINE_START -->
         <!-- Project 1: Substance Compliance Datamart -->
@@ -1057,6 +1074,13 @@
       </div>
     </div>
   </footer>
+
+  <!-- Back to Top Button -->
+  <button id="back-to-top" class="back-to-top" aria-label="Back to top" title="Back to top">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="18 15 12 9 6 15"></polyline>
+    </svg>
+  </button>
 
   <script src="script.js"></script>
 </body>
