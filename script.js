@@ -170,129 +170,40 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ==========================================================================
-  // 6. Experience Timeline Categories & Tech-Stack Filter
+  // 6. Experience Timeline Categories Filter
   // ==========================================================================
   const filterBtns = document.querySelectorAll('.filter-btn');
   const timelineItems = document.querySelectorAll('.timeline-item');
-  const projectSearch = document.getElementById('project-search');
-  const projectSearchClear = document.getElementById('project-search-clear');
-  const techPills = document.querySelectorAll('.tech-pill');
-  const projectFilterStatus = document.getElementById('project-filter-status');
-
-  let activeCategory = 'all';
-  let activeQuery = '';
-
-  function applyProjectFilters() {
-    const q = activeQuery.trim().toLowerCase();
-    let visibleCount = 0;
-
-    if (projectSearchClear) {
-      projectSearchClear.style.display = q ? 'block' : 'none';
-    }
-
-    techPills.forEach(pill => {
-      const tech = (pill.getAttribute('data-tech') || '').toLowerCase();
-      pill.classList.toggle('active', Boolean(q) && tech === q);
-    });
-
-    timelineItems.forEach(item => {
-      const itemCategories = (item.getAttribute('data-categories') || '').split(' ');
-      const metaText = (item.querySelector('.timeline-meta')?.textContent || '');
-      const matchesCat =
-        activeCategory === 'all' ||
-        itemCategories.includes(activeCategory) ||
-        (activeCategory === 'lead' && metaText.includes('Lead'));
-
-      const matchesQuery = !q || item.textContent.toLowerCase().includes(q);
-
-      if (matchesCat && matchesQuery) {
-        visibleCount++;
-        item.style.display = 'block';
-        void item.offsetHeight;
-        item.classList.add('visible');
-      } else {
-        item.classList.remove('visible');
-        setTimeout(() => {
-          if (!item.classList.contains('visible')) {
-            item.style.display = 'none';
-          }
-        }, 300);
-      }
-    });
-
-    if (projectFilterStatus) {
-      if (q || activeCategory !== 'all') {
-        projectFilterStatus.textContent = visibleCount
-          ? `Showing ${visibleCount} matching project${visibleCount === 1 ? '' : 's'}`
-          : 'No matching projects found. Try clearing the filter.';
-        projectFilterStatus.style.display = 'block';
-      } else {
-        projectFilterStatus.style.display = 'none';
-      }
-    }
-  }
 
   filterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
+      // Toggle active status
       filterBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      activeCategory = btn.getAttribute('data-filter') || 'all';
-      applyProjectFilters();
+
+      const filterValue = btn.getAttribute('data-filter');
+
+      timelineItems.forEach(item => {
+        const itemCategories = item.getAttribute('data-categories').split(' ');
+        
+        if (filterValue === 'all' || itemCategories.includes(filterValue) || 
+            (filterValue === 'lead' && item.querySelector('.timeline-meta').textContent.includes('Lead'))) {
+          item.style.display = 'block';
+          // Force a reflow/repaint to trigger entry animation
+          void item.offsetHeight;
+          item.classList.add('visible');
+        } else {
+          item.classList.remove('visible');
+          // Wait for fadeout animation before hiding
+          setTimeout(() => {
+            if (!item.classList.contains('visible')) {
+              item.style.display = 'none';
+            }
+          }, 300);
+        }
+      });
     });
   });
-
-  if (projectSearch) {
-    projectSearch.addEventListener('input', () => {
-      activeQuery = projectSearch.value;
-      applyProjectFilters();
-    });
-  }
-
-  if (projectSearchClear && projectSearch) {
-    projectSearchClear.addEventListener('click', () => {
-      projectSearch.value = '';
-      activeQuery = '';
-      applyProjectFilters();
-    });
-  }
-
-  techPills.forEach(pill => {
-    pill.addEventListener('click', () => {
-      const tech = pill.getAttribute('data-tech') || '';
-      const isSame = activeQuery.trim().toLowerCase() === tech.toLowerCase();
-      activeQuery = isSame ? '' : tech;
-      if (projectSearch) {
-        projectSearch.value = activeQuery;
-      }
-      applyProjectFilters();
-    });
-  });
-
-  // Allow clicking any tech-tag inside a project card to filter by that tech
-  document.querySelectorAll('#experience-timeline .tech-tag').forEach(tag => {
-    tag.title = 'Click to filter projects by this technology';
-    tag.addEventListener('click', () => {
-      const tech = tag.textContent.trim();
-      activeQuery = tech;
-      if (projectSearch) {
-        projectSearch.value = tech;
-      }
-      applyProjectFilters();
-    });
-  });
-
-  // ==========================================================================
-  // 6b. Back-to-Top Floating Button
-  // ==========================================================================
-  const backToTopBtn = document.getElementById('back-to-top');
-  if (backToTopBtn) {
-    window.addEventListener('scroll', () => {
-      backToTopBtn.classList.toggle('show', window.scrollY > 400);
-    });
-    backToTopBtn.addEventListener('click', () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  }
 
   // ==========================================================================
   // 7. Scroll Reveal Timeline Items & Language Bars
