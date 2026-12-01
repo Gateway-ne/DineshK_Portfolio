@@ -125,6 +125,10 @@
       {
         "name": "Jenkins CI/CD",
         "icon": "CI"
+      },
+      {
+        "name": "AI - TC",
+        "icon": "AI "
       }
     ],
     "programming": [
