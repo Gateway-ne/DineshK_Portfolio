@@ -531,7 +531,7 @@ class TelegramBot:
             chat_id,
             f"🚀 *Deploying to Live Website...*\n\n"
             f"*Changes included:*\n{change_list_str}\n\n"
-            f"⏳ Pushed to GitHub! Building & deploying to live site (~45-60s)...\n"
+            f"⏳ Pushed to GitHub! Building & deploying to live site (~60-90s)...\n"
             f"_You will receive a notification here as soon as deployment finishes._"
         )
 

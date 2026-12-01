@@ -39,7 +39,39 @@ jobs:
             git commit -m "Auto-sync portfolio and resume from data.json [skip ci]"
             git pull --rebase origin main
             git push
+            echo "PUSHED_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
           fi
+
+      - name: Wait for GitHub Pages Live Build
+        if: env.PUSHED_SHA != ''
+        run: |
+          python - <<'EOF'
+          import json, os, time, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GITHUB_TOKEN"]
+          target_sha = os.environ["PUSHED_SHA"]
+          url = f"https://api.github.com/repos/{repo}/pages/builds/latest"
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "GitHub-Actions-Sync"
+          }
+
+          for _ in range(18):  # up to 90 seconds
+              time.sleep(5)
+              try:
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=10) as r:
+                      data = json.loads(r.read().decode())
+                  if data.get("commit") == target_sha and data.get("status") in ("built", "errored"):
+                      print(f"Pages build finished with status={data.get('status')}")
+                      break
+              except Exception as e:
+                  print(f"Poll note: {e}")
+          EOF
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Notify Telegram on Deployment Complete
         if: always()
