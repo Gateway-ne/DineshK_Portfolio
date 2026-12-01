@@ -326,9 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
           modalAlert.classList.remove('show');
         }, 4000);
       } catch (err) {
-        // Fallback to mailto if network/API is unreachable
-        const mailtoLink = `mailto:dineshk.plmdev@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`)}`;
-        window.location.href = mailtoLink;
+        alert('Could not send message right now. Please try again in a moment.');
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
