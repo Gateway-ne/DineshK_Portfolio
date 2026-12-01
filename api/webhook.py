@@ -21,9 +21,20 @@ def log(msg):
         recent_logs.pop(0)
 
 class handler(BaseHTTPRequestHandler):
+    def _send_cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._send_cors_headers()
+        self.end_headers()
+
     def do_GET(self):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self._send_cors_headers()
         self.end_headers()
         bot_tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
@@ -64,6 +75,28 @@ class handler(BaseHTTPRequestHandler):
                         msg = "⚠️ *Deployment Failed on GitHub Actions.*\nPlease check GitHub repository Actions tab."
                     bot.send_message(chat_id, msg)
                     log(f"Deployment notification sent to {chat_id}: status={status}")
+                elif payload.get("event") == "contact_form":
+                    name = str(payload.get("name", "")).strip()[:120]
+                    email = str(payload.get("email", "")).strip()[:160]
+                    subject = str(payload.get("subject", "")).strip()[:200]
+                    message = str(payload.get("message", "")).strip()[:2000]
+                    if not (name and email and subject and message):
+                        self.send_response(400)
+                        self.send_header("Content-Type", "application/json")
+                        self._send_cors_headers()
+                        self.end_headers()
+                        self.wfile.write(b'{"ok": false, "error": "Missing required fields"}')
+                        return
+                    chat_id = os.environ.get("TELEGRAM_ALLOWED_USER_ID", "1253008391").strip()
+                    msg = (
+                        "📩 *New Portfolio Contact Message!*\n\n"
+                        f"👤 *Name:* {name}\n"
+                        f"📧 *Email:* {email}\n"
+                        f"📌 *Subject:* {subject}\n\n"
+                        f"💬 *Message:*\n{message}"
+                    )
+                    bot.send_message(chat_id, msg)
+                    log(f"Contact form forwarded to {chat_id} from {email}")
                 else:
                     bot.handle_update(payload)
                     log("handle_update executed successfully")
@@ -73,5 +106,6 @@ class handler(BaseHTTPRequestHandler):
             
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        self._send_cors_headers()
         self.end_headers()
         self.wfile.write(b'{"ok": true}')

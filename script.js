@@ -282,36 +282,59 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==========================================================================
-  // 9. Contact Form Simulation Handler
+  // 9. Contact Form -> Telegram Bot Webhook Handler
   // ==========================================================================
   const contactForm = document.getElementById('contact-form');
   const modalAlert = document.getElementById('modal-alert');
 
   if (contactForm && modalAlert) {
-    contactForm.addEventListener('submit', (e) => {
-      e.preventDefault(); // Stop standard redirect page refresh
-      
-      const name = document.getElementById('name').value;
-      const email = document.getElementById('email').value;
-      const subject = document.getElementById('subject').value;
-      const message = document.getElementById('message').value;
-      
-      // Construct mailto link to open user's email client
-      const mailtoLink = `mailto:dineshk.plmdev@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`)}`;
-      
-      // Open email client
-      window.location.href = mailtoLink;
-      
-      // Show confirmation modal
-      modalAlert.classList.add('show');
-      
-      // Clear values
-      contactForm.reset();
-      
-      // Auto-hide alert notification modal after 4 seconds
-      setTimeout(() => {
-        modalAlert.classList.remove('show');
-      }, 4000);
+    contactForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const submitBtn = contactForm.querySelector('button[type="submit"]');
+      const originalBtnText = submitBtn ? submitBtn.textContent : 'Send Message';
+      const name = document.getElementById('name').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const subject = document.getElementById('subject').value.trim();
+      const message = document.getElementById('message').value.trim();
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending...';
+      }
+
+      try {
+        const resp = await fetch('https://dineshk-portfolio.vercel.app/api/webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'contact_form',
+            name,
+            email,
+            subject,
+            message
+          })
+        });
+
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+
+        modalAlert.classList.add('show');
+        contactForm.reset();
+        setTimeout(() => {
+          modalAlert.classList.remove('show');
+        }, 4000);
+      } catch (err) {
+        // Fallback to mailto if network/API is unreachable
+        const mailtoLink = `mailto:dineshk.plmdev@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}`)}`;
+        window.location.href = mailtoLink;
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalBtnText;
+        }
+      }
     });
   }
 
