@@ -1021,7 +1021,21 @@ class TelegramBot:
 
         # Strict authorization: Only @DineshK142
         if username != "dineshk142":
-            self.answer_callback(cb_id, text="⛔ Access Denied: This is a private admin bot.")
+            self.answer_callback(cb_id, text="⛔️ Access Denied: This is a private admin bot.")
+            self.send_message(
+                chat_id,
+                "⛔️ *Access Denied*: This is a private admin bot.\n\n"
+                "🌐 *Portfolio Website:* https://gateway-ne.github.io/DineshK_Portfolio/\n"
+                "📄 *Resume:* https://gateway-ne.github.io/DineshK_Portfolio/resume.html",
+                {
+                    "inline_keyboard": [
+                        [
+                            {"text": "🌐 Open Portfolio", "url": "https://gateway-ne.github.io/DineshK_Portfolio/"},
+                            {"text": "📄 View Resume", "url": "https://gateway-ne.github.io/DineshK_Portfolio/resume.html"}
+                        ]
+                    ]
+                }
+            )
             return
 
         if not data_str.startswith("move_skill_"):
@@ -1505,8 +1519,17 @@ class TelegramBot:
             print(f"[SECURITY BLOCKED] Stranger: @{from_user.get('username')} (ID: {from_user.get('id')})")
             self.send_message(
                 chat_id,
-                "⛔ *Access Denied*: This is a private admin bot.",
-                {"remove_keyboard": True}
+                "⛔️ *Access Denied*: This is a private admin bot.\n\n"
+                "🌐 *Portfolio Website:* https://gateway-ne.github.io/DineshK_Portfolio/\n"
+                "📄 *Resume:* https://gateway-ne.github.io/DineshK_Portfolio/resume.html",
+                {
+                    "inline_keyboard": [
+                        [
+                            {"text": "🌐 Open Portfolio", "url": "https://gateway-ne.github.io/DineshK_Portfolio/"},
+                            {"text": "📄 View Resume", "url": "https://gateway-ne.github.io/DineshK_Portfolio/resume.html"}
+                        ]
+                    ]
+                }
             )
             return
 
