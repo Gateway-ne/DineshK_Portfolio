@@ -1024,9 +1024,7 @@ class TelegramBot:
             self.answer_callback(cb_id, text="⛔️ Access Denied: This is a private admin bot.")
             self.send_message(
                 chat_id,
-                "⛔️ *Access Denied*: This is a private admin bot.\n\n"
-                "🌐 *Portfolio Website:* https://gateway-ne.github.io/DineshK_Portfolio/\n"
-                "📄 *Resume:* https://gateway-ne.github.io/DineshK_Portfolio/resume.html",
+                "⛔️ *Access Denied*: This is a private admin bot.",
                 {
                     "inline_keyboard": [
                         [
@@ -1519,9 +1517,7 @@ class TelegramBot:
             print(f"[SECURITY BLOCKED] Stranger: @{from_user.get('username')} (ID: {from_user.get('id')})")
             self.send_message(
                 chat_id,
-                "⛔️ *Access Denied*: This is a private admin bot.\n\n"
-                "🌐 *Portfolio Website:* https://gateway-ne.github.io/DineshK_Portfolio/\n"
-                "📄 *Resume:* https://gateway-ne.github.io/DineshK_Portfolio/resume.html",
+                "⛔️ *Access Denied*: This is a private admin bot.",
                 {
                     "inline_keyboard": [
                         [
