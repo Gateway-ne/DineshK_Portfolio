@@ -1,1 +1,7 @@
-{}
+{
+  "1253008391": {
+    "action": "rename_skill_name",
+    "cat_key": "coreTC",
+    "idx": 0
+  }
+}
