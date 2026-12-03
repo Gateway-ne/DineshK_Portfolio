@@ -409,8 +409,8 @@
     {
       "id": "nihongo-mozhi",
       "title": "Nihongo Mozhi – Japanese Learning Web App",
-      "status": "In Progress",
-      "statusColor": "blue",
+      "status": "Live",
+      "statusColor": "green",
       "url": "https://nihongo-mozhi.onrender.com",
       "buttonText": "Visit Live Web App",
       "description": "Developed a full-stack JLPT N5/N4 learning platform featuring 50+ structured lessons, kana/kanji charts, flashcards, and quizzes. Integrated an AI-powered study recommender using Scikit-Learn (Logistic Regression) and Pandas/NumPy to model vocabulary forgetting curves, plus an AI conversational speech tutor with voice synthesis and roleplay-based pronunciation practice.",
