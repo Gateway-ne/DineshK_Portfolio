@@ -231,6 +231,10 @@
       {
         "name": "TestCase Design",
         "icon": "TES"
+      },
+      {
+        "name": "Sample",
+        "icon": "SAM"
       }
     ]
   },
